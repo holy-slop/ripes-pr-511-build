@@ -1,0 +1,77 @@
+name: Build Ripes PR 511 for macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RIPES_COMMIT: bd3d6755c16e22e07e9a06da0a2cb707501146ae
+  ARCHIVE: Ripes-PR511-bd3d675-macOS-universal.zip
+
+jobs:
+  macos:
+    name: Universal macOS Release
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out Ripes PR 511
+        uses: actions/checkout@v4
+        with:
+          repository: hkarl/Ripes
+          ref: ${{ env.RIPES_COMMIT }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify source commit
+        run: |
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "$RIPES_COMMIT"
+
+      - name: Install build dependencies
+        run: brew install autoconf automake libtool xz pkg-config libgit2 libjpg libpng libmtp svg2png
+
+      - name: Install Qt 6.10.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          py7zrversion: '>=0.20.2'
+          version: '6.10.3'
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: qtcharts
+
+      - name: Compile Ripes
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+          cmake --build build --parallel 3
+
+      - name: Package and verify the app
+        run: |
+          app=build/Ripes.app
+          mkdir -p "$app/Contents/Resources"
+          sh .github/workflows/scripts/svg2icns.sh resources/icons/logo.svg
+          mv logo.icns "$app/Contents/Resources/"
+          plutil -replace CFBundleIconFile -string logo.icns "$app/Contents/Info.plist"
+          plutil -replace NSHighResolutionCapable -bool true "$app/Contents/Info.plist"
+          macdeployqt "$app" -codesign=-
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Ripes"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/Frameworks/QtCore.framework/QtCore"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/PlugIns/platforms/libqcocoa.dylib"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$ARCHIVE"
+          shasum -a 256 "$ARCHIVE"
+
+      - name: Upload Ripes for macOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ripes-PR511-bd3d675-macOS-universal
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
