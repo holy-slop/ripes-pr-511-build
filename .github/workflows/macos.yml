@@ -15,7 +15,7 @@ env:
 jobs:
   macos:
     name: Universal macOS Release
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     steps:
@@ -31,9 +31,6 @@ jobs:
         run: |
           git log -1 --oneline
           test "$(git rev-parse HEAD)" = "$RIPES_COMMIT"
-
-      - name: Install build dependencies
-        run: brew install autoconf automake libtool xz pkg-config libgit2 libjpg libpng libmtp svg2png
 
       - name: Install Qt 6.10.3
         uses: jurplel/install-qt-action@v4
@@ -55,10 +52,6 @@ jobs:
       - name: Package and verify the app
         run: |
           app=build/Ripes.app
-          mkdir -p "$app/Contents/Resources"
-          sh .github/workflows/scripts/svg2icns.sh resources/icons/logo.svg
-          mv logo.icns "$app/Contents/Resources/"
-          plutil -replace CFBundleIconFile -string logo.icns "$app/Contents/Info.plist"
           plutil -replace NSHighResolutionCapable -bool true "$app/Contents/Info.plist"
           macdeployqt "$app" -codesign=-
           lipo "$app/Contents/MacOS/Ripes" -verify_arch arm64 x86_64
