@@ -61,9 +61,9 @@ jobs:
           plutil -replace CFBundleIconFile -string logo.icns "$app/Contents/Info.plist"
           plutil -replace NSHighResolutionCapable -bool true "$app/Contents/Info.plist"
           macdeployqt "$app" -codesign=-
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Ripes"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/Frameworks/QtCore.framework/QtCore"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/PlugIns/platforms/libqcocoa.dylib"
+          lipo "$app/Contents/MacOS/Ripes" -verify_arch arm64 x86_64
+          lipo "$app/Contents/Frameworks/QtCore.framework/QtCore" -verify_arch arm64 x86_64
+          lipo "$app/Contents/PlugIns/platforms/libqcocoa.dylib" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$ARCHIVE"
           shasum -a 256 "$ARCHIVE"
